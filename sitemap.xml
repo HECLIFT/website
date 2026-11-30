@@ -472,6 +472,18 @@
     <xhtml:link rel="alternate" hreflang="x-default" href="https://heclift.github.io/website/pubs/ai-tracker/index.html"/>
   </url>
   <url>
+    <loc>https://heclift.github.io/website/pubs/demographie-ia/index.html</loc>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://heclift.github.io/website/pubs/demographie-ia/index.html"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://heclift.github.io/website/en/pubs/demographie-ia/index.html"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://heclift.github.io/website/pubs/demographie-ia/index.html"/>
+  </url>
+  <url>
+    <loc>https://heclift.github.io/website/en/pubs/demographie-ia/index.html</loc>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://heclift.github.io/website/pubs/demographie-ia/index.html"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://heclift.github.io/website/en/pubs/demographie-ia/index.html"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://heclift.github.io/website/pubs/demographie-ia/index.html"/>
+  </url>
+  <url>
     <loc>https://heclift.github.io/website/pubs/emploi-jeunes/index.html</loc>
     <xhtml:link rel="alternate" hreflang="fr" href="https://heclift.github.io/website/pubs/emploi-jeunes/index.html"/>
     <xhtml:link rel="alternate" hreflang="en" href="https://heclift.github.io/website/en/pubs/emploi-jeunes/index.html"/>
