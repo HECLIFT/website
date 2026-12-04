@@ -577,23 +577,78 @@
   const masculin = (s) => { const i = s.indexOf(' / '); if (i < 0) return s; const g = s.slice(0, i), d = s.slice(i + 3).split(' '); return [g, ...d.slice(g.split(' ').length)].join(' ').trim(); };
   const minus1 = (s) => (/^[A-ZÀ-Ý][a-zà-ÿ]/.test(s) ? s[0].toLowerCase() + s.slice(1) : s);
   let EX = null;
-  function exemples(pcs, exclRome = null, exclT = '') {
+  // mots trop généraux pour rapprocher un intitulé d'un libellé de profession : ils comptent peu
+  const MOTS_GENERAUX = new Set(['employ', 'servic', 'qualif', 'cadre', 'agent', 'autre', 'entrep', 'profes', 'ouvrie', 'techni', 'salari', 'chef', 'respon', 'divers', 'specia', 'genera', 'interm', 'assimi', 'organi', 'classe']);
+  let LI = null, LIN = null;
+  function exemples(pcs, exclRome = null, exclT = '', libelle = null) {
     if (!R.met) return [];
     if (!EX) {
       EX = new Map(); const push = (k, v) => { if (!EX.has(k)) EX.set(k, []); EX.get(k).push(v); };
       R.met.forEach((f) => { const c = candidats(f.intitule, f); if (c[0]) push(c[0].pcs, { t: masculin(f.intitule), rome: f.rome, r: 0, v: f.voie === 'code_v3' ? 0 : 1, n: -f.app.length }); });
       (R.ins || []).forEach((x) => { const c = candidats(x.t, null, x); if (c[0]) push(c[0].pcs, { t: x.t, rome: null, r: 1, v: 0, n: x.t.length }); });
       EX.forEach((a) => a.sort((u, w) => u.r - w.r || u.v - w.v || u.n - w.n));
+      // fiches ROME reliées à chaque code (PCS 2003 ou PCS-ESE), intitulés de l'Insee codés dans chaque code PCS 2003
+      LI = new Map(); LIN = new Map();
+      R.met.forEach((f) => (R.liens.get(f.rome) || []).forEach((l) => new Set([l.pcs03, ...l.ese]).forEach((k) => {
+        if (!LI.has(k)) LI.set(k, []); LI.get(k).push({ f, part: l.part || 0 });
+      })));
+      (R.ins || []).forEach((x) => { const ks = new Set(); x.opts.forEach((y) => y.pcs.forEach((c) => ks.add(c))); ks.forEach((k) => { if (!LIN.has(k)) LIN.set(k, []); LIN.get(k).push(x); }); });
     }
+    const p = pcsRows.find((z) => z.pcs === pcs) || null;
+    const lib = libelle || (p ? p.libelle : '');
+    const parent = p && !p.agregat && p.pcs03 && p.pcs03 !== p.pcs ? p.pcs03 : null;   // code détaillé d'un regroupement
+    const rl = new Set(seqR(lib)), lvl = String(pcs)[0];
+    // mots communs avec le libellé (les mots généraux comptent peu) ; un demi-point de plus si l'intitulé est du niveau
+    // de la profession, un point de moins s'il est d'un autre niveau (« ingénieur » pour des techniciens, « agent » pour des cadres)
+    const proche = (t) => {
+      const o = seqR(t).reduce((a, w) => a + (rl.has(w) ? (MOTS_GENERAUX.has(w) ? 0.3 : 1) : 0), 0);
+      const niv = (NIV_MOTS.find(([rx]) => rx.test(mascT(t))) || [null, ''])[1];
+      return o + (niv ? (niv.includes(lvl) ? 0.5 : -1) : 0);
+    };
     // intitulés courts seulement, sans parenthèse, sans doublon ni le métier cherché
     const nt = normT(masculin(exclT || '')).replace(/\s*\(.*?\)\s*/g, ' ').trim(), vus = new Set([nt]), out = [];
-    for (const e of EX.get(pcs) || []) {
-      if (exclRome && e.rome === exclRome) continue;
-      const x = e.t.replace(/\s*\(.*?\)\s*/g, ' ').trim(), k = normT(x);
-      if (x.length > 40 || vus.has(k)) continue;
+    const add = (t, rome) => {
+      if (out.length >= 3 || (exclRome && rome === exclRome)) return;
+      const x = masculin(t).replace(/\s*\(.*?\)\s*/g, ' ').trim(), k = normT(x);
+      if (!x || x.length > 40 || vus.has(k)) return;
       vus.add(k); out.push(minus1(x));
-      if (out.length === 3) break;
+    };
+    // 1. intitulés rangés en premier dans cette profession, ceux qui partagent des mots avec son libellé d'abord
+    (EX.get(pcs) || []).map((e, i) => ({ e, i, o: proche(e.t) >= 1 ? 1 : 0 })).sort((a, b) => b.o - a.o || a.i - b.i).forEach(({ e }) => add(e.t, e.rome));
+    // 2. intitulés et appellations des fiches reliées (à la profession ou à son regroupement) proches de son libellé
+    const relies = [...(LI.get(pcs) || []), ...(parent ? LI.get(parent) || [] : [])];
+    if (out.length < 3) {
+      const cands = [];
+      relies.forEach(({ f, part }) => [f.intitule, ...f.app.map((a) => a.t)].forEach((t) => { const o = proche(t); if (o >= 1) cands.push({ t, rome: f.rome, o, part }); }));
+      cands.sort((a, b) => b.o - a.o || b.part - a.part || a.t.length - b.t.length).forEach((c) => add(c.t, c.rome));
     }
+    // 3. intitulés de l'Insee codés dans la profession ou son regroupement et proches de son libellé
+    const insee = [...(LIN.get(pcs) || []), ...(parent ? LIN.get(parent) || [] : [])].map((x) => ({ t: x.t, o: proche(x.t) }))
+      .sort((a, b) => b.o - a.o || a.t.length - b.t.length);
+    if (out.length < 3) insee.filter((x) => x.o >= 1).forEach((x) => add(x.t, null));
+    // 4. intitulés des fiches reliées, la plus liée d'abord, puis les autres intitulés de l'Insee
+    if (out.length < 3) relies.slice().sort((a, b) => b.part - a.part).forEach(({ f }) => add(f.intitule, f.rome));
+    if (out.length < 3) insee.forEach((x) => add(x.t, null));
+    // 5. professions sans fiche ni intitulé rattachés : intitulés très proches du libellé, où qu'ils soient ;
+    //    les deux derniers mots du libellé (« la Poste ») comptent comme un mot de plus
+    let tous = null;
+    if (out.length < 3) {
+      const fin = normT(lib.replace(/\s*\(.*?\)\s*/g, ' ')).trim().split(/\s+/).slice(-2).join(' ');
+      const score = (t) => proche(t) + (fin.length > 6 && normT(t).includes(fin) ? 1 : 0);
+      tous = [];
+      R.met.forEach((f) => [f.intitule, ...f.app.map((a) => a.t)].forEach((t) => { const o = score(t); if (o >= 2) tous.push({ t, rome: f.rome, o }); }));
+      (R.ins || []).forEach((x) => { const o = score(x.t); if (o >= 2) tous.push({ t: x.t, rome: null, o }); });
+      tous.sort((a, b) => b.o - a.o || a.t.length - b.t.length);
+      tous.filter((x) => x.o >= 2.5).forEach((x) => add(x.t, x.rome));
+    }
+    // 6. puis métiers des autres professions de la même famille professionnelle
+    if (out.length < 3 && p && p.fap) pcsRows.filter((z) => z.fap === p.fap && z.pcs !== pcs).forEach((z) => {
+      (EX.get(z.pcs) || []).forEach((e) => add(e.t, e.rome));
+      (LI.get(z.pcs) || []).slice().sort((a, b) => b.part - a.part).forEach(({ f }) => add(f.intitule, f.rome));
+      (LIN.get(z.pcs) || []).forEach((x) => add(x.t, null));
+    });
+    // 7. en dernier recours, intitulés qui partagent au moins deux mots avec le libellé
+    if (out.length < 3 && tous) tous.forEach((x) => add(x.t, x.rome));
     return out;
   }
   const deX = (x) => (/^[aeiouyhàâéèêëîïôûü]/i.test(x) ? 'd’' : 'de ') + x;
@@ -610,7 +665,7 @@
     const c = candidats(t, f);
     const pm = c[k] || c[0] || null;
     const autres = c.filter((q) => q !== pm).slice(0, 3);
-    const ex = pm ? exemples(pm.pcs, f && f.rome, t) : [];
+    const ex = pm ? exemples(pm.pcs, f && f.rome, t, pm.libelle) : [];
     const cle = f ? new Set(f.wI.filter((w) => w.length >= 4)) : null;
     const apps = f ? f.app.filter((x) => x.t !== t && x.t !== f.intitule && x.w.some((w) => cle.has(w))).map((x) => x.t).sort((a, b) => a.length - b.length) : [];
     el.innerHTML = `
